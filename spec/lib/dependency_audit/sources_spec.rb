@@ -76,6 +76,48 @@ describe RedmineStronger::DependencyAudit::Sources::Osv, "with unreachable detai
   end
 end
 
+describe RedmineStronger::DependencyAudit::Sources::Nvd do
+  def cve(*matches)
+    { "id" => "CVE-2017-16804", "published" => "2017-11-15T00:00:00",
+      "descriptions" => [{ "lang" => "en", "value" => "Redmine before 3.2.7 and 3.3.x before 3.3.4" }],
+      "metrics" => { "cvssMetricV31" => [{ "cvssData" => { "baseScore" => 6.5, "baseSeverity" => "MEDIUM" } }] },
+      "configurations" => [{ "nodes" => [{ "operator" => "OR", "cpeMatch" => matches }] }] }
+  end
+
+  def match(version, **bounds)
+    { "vulnerable" => true, "criteria" => "cpe:2.3:a:redmine:redmine:#{version}:*:*:*:*:*:*:*" }
+      .merge(bounds.transform_keys(&:to_s))
+  end
+
+  let(:prefix) { "cpe:2.3:a:redmine:redmine" }
+  let(:old_cve) { cve(match("*", versionEndExcluding: "3.2.7"), match("3.3.0"), match("3.3.1")) }
+
+  it "drops CVEs whose version ranges and listed versions do not cover the installed version" do
+    expect(described_class.normalize(old_cve, prefix, "7.0.4")).to be_nil
+  end
+
+  it "keeps a CVE whose range covers the installed version, with the fix of that range" do
+    expect(described_class.normalize(old_cve, prefix, "3.2.6")).to include("fixed" => [">= 3.2.7"], "fix_available" => true)
+  end
+
+  it "keeps a CVE listing the installed version, without a fix it cannot know" do
+    expect(described_class.normalize(old_cve, prefix, "3.3.1")).to include("fixed" => [], "fix_available" => false)
+  end
+
+  it "honors inclusive and exclusive bounds" do
+    ranged = cve(match("*", versionStartIncluding: "6.0.0", versionEndIncluding: "7.0.4"))
+    expect(described_class.normalize(ranged, prefix, "7.0.4")).to be_present
+    expect(described_class.normalize(ranged, prefix, "7.0.5")).to be_nil
+    expect(described_class.normalize(ranged, prefix, "5.1.9")).to be_nil
+  end
+
+  it "ignores configurations that are not vulnerable or belong to another product" do
+    other = cve(match("7.0.4").merge("vulnerable" => false),
+                { "vulnerable" => true, "criteria" => "cpe:2.3:a:redmine:redmine_agile:7.0.4:*:*:*:*:*:*:*" })
+    expect(described_class.normalize(other, prefix, "7.0.4")).to be_nil
+  end
+end
+
 describe RedmineStronger::DependencyAudit::Inventory do
   let(:inventory) { described_class.new }
 

@@ -25,14 +25,20 @@ module RedmineStronger
             query = URI.encode_www_form(virtualMatchString: cpe, resultsPerPage: PAGE_SIZE, startIndex: start)
             page = @http.get_json("#{URL}?#{query}")
             vulns = Array(page['vulnerabilities'])
-            advisories.concat(vulns.map { |v| self.class.normalize(v['cve'], CPES.fetch(product)) })
+            advisories.concat(vulns.filter_map { |v| self.class.normalize(v['cve'], CPES.fetch(product), version) })
             start += vulns.size
             break if vulns.empty? || start >= page['totalResults'].to_i
           end
           advisories
         end
 
-        def self.normalize(cve, cpe_prefix)
+        # Returns nil when no vulnerable configuration covers the version:
+        # virtualMatchString ignores version ranges and even exact versions.
+        def self.normalize(cve, cpe_prefix, version)
+          matches = affected_matches(cve, cpe_prefix, version)
+          return if matches.empty?
+
+          fixed = matches.filter_map { |m| m['versionEndExcluding'] && ">= #{m['versionEndExcluding']}" }.uniq
           metric = %w(cvssMetricV40 cvssMetricV31 cvssMetricV30 cvssMetricV2)
                    .filter_map { |key| Array(cve.dig('metrics', key)).first }.first
           data = metric && metric['cvssData']
@@ -45,18 +51,37 @@ module RedmineStronger
             'date' => cve['published'].to_s[0, 10],
             'cvss' => score&.to_f,
             'severity' => severity ? Severity.from_label(severity) : Severity.from_cvss(score),
-            'fixed' => fixed_versions(cve, cpe_prefix),
-            'fix_available' => fixed_versions(cve, cpe_prefix).any?,
+            'fixed' => fixed,
+            'fix_available' => fixed.any?,
             'source' => 'nvd'
           }
         end
 
-        def self.fixed_versions(cve, cpe_prefix)
+        def self.affected_matches(cve, cpe_prefix, version)
+          installed = parse_version(version)
           Array(cve['configurations']).flat_map { |c| Array(c['nodes']) }
                                       .flat_map { |n| Array(n['cpeMatch']) }
-                                      .select { |m| m['criteria'].to_s.start_with?(cpe_prefix) }
-                                      .filter_map { |m| m['versionEndExcluding'] && ">= #{m['versionEndExcluding']}" }
-                                      .uniq
+                                      .select { |m| m['vulnerable'] && m['criteria'].to_s.start_with?("#{cpe_prefix}:") }
+                                      .select { |m| covers?(m, installed, version) }
+        end
+
+        def self.covers?(match, installed, version)
+          listed = match['criteria'].split(':')[5]
+          return false if listed == '-'
+          return listed == version || installed && installed == parse_version(listed) unless listed == '*'
+
+          {
+            'versionStartIncluding' => :>=, 'versionStartExcluding' => :>,
+            'versionEndIncluding' => :<=, 'versionEndExcluding' => :<
+          }.all? do |key, operator|
+            bound = match[key] && parse_version(match[key])
+            # An unreadable bound is kept: better a false positive than a miss.
+            bound.nil? || installed.nil? || installed.public_send(operator, bound)
+          end
+        end
+
+        def self.parse_version(value)
+          Gem::Version.new(value) if Gem::Version.correct?(value)
         end
       end
     end
