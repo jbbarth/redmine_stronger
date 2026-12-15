@@ -18,6 +18,13 @@ module StrongerSecurityHelper
     content_tag(:span, l(:stronger_trusted_api_badge), class: 'stronger-trusted-badge')
   end
 
+  # User organization (redmine_organizations), shown dimmed after the name.
+  def stronger_user_organization(user)
+    return unless Redmine::Plugin.installed?(:redmine_organizations) && user.organization
+
+    content_tag(:span, user.organization.fullname, class: "stronger-muted stronger-organization")
+  end
+
   # Blocked attempts stand out, then use from internet.
   def stronger_api_row_status(blocked, provenance)
     if blocked > 0

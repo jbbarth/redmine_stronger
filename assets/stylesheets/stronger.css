@@ -99,6 +99,7 @@
 
 /* Dependency audit */
 .stronger-muted { color: #868e96; font-size: 0.9em; }
+.stronger-organization { margin-left: 0.5em; }
 .stronger-newer { font-weight: bold; color: #e8590c; }
 .stronger-fixed { color: #2b8a3e; font-size: 0.9em; }
 

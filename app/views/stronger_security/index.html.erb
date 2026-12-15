@@ -108,7 +108,7 @@
           <% blocked = @api_blocked_attempts[user.id].to_i %>
           <tr class="<%= user.css_classes %> stronger-row stronger-row-<%= stronger_api_row_status(blocked, @api_user_provenances[user.id]) %>">
             <td><%= link_to user.login, edit_user_path(user) %><%= stronger_admin_badge(user) %><%= stronger_trusted_api_badge(user) %></td>
-            <td><%= user.name %></td>
+            <td><%= user.name %><%= stronger_user_organization(user) %></td>
             <td><%= format_time(token.last_used_at) %></td>
             <td><%= render 'redmine_stronger/outcome_badge', outcome: @api_user_outcomes[user.id] %></td>
             <td><%= render 'redmine_stronger/provenance_badge', provenance: @api_user_provenances[user.id] %></td>

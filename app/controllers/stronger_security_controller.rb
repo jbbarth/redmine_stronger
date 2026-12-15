@@ -57,6 +57,9 @@ class StrongerSecurityController < ApplicationController
     @api_users            = api_users_scope.limit(@api_users_pages.per_page)
                                            .offset(@api_users_pages.offset)
                                            .to_a
+    if Redmine::Plugin.installed?(:redmine_organizations)
+      ActiveRecord::Associations::Preloader.new(records: @api_users.filter_map(&:user), associations: :organization).call
+    end
     @api_user_provenances = metrics.api_user_provenances(@api_users.map(&:user_id))
     @api_user_outcomes    = metrics.api_user_outcomes(@api_users.map(&:user_id))
   end
