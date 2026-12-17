@@ -124,13 +124,16 @@ module RedmineStronger
         return 'untracked' unless tracker.tracked?(os['codename'])
 
         # About half the packages of a Debian system have open CVEs, mostly
-        # unrated and without fix: outside key packages, only those with a
-        # published fix (an upgrade to apply) are kept.
+        # unrated and without fix (hundreds for the kernel alone): only those
+        # with a published fix (an upgrade to apply) are kept, plus, on key
+        # packages, open issues Debian rated medium or above.
         packages.each do |package|
-          advisories = tracker.advisories(package['name'], package['version'], os['codename'])
-                              .reject { |advisory| advisory['severity'] == 'negligible' }
-          advisories.select! { |advisory| advisory['fix_available'] } unless package['key']
-          package['advisories'] = advisories
+          package['advisories'] =
+            tracker.advisories(package['name'], package['version'], os['codename']).select do |advisory|
+              next false if advisory['severity'] == 'negligible'
+
+              advisory['fix_available'] || (package['key'] && Severity.rank(advisory['severity']) <= Severity.rank('medium'))
+            end
         end
         'tracked'
       end

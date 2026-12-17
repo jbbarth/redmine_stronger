@@ -48,11 +48,13 @@ describe RedmineStronger::DependencyAudit::Collector do
     expect(payload["packages_total"]).to eq 2
   end
 
-  it "keeps only actionable advisories outside key packages" do
+  it "keeps fixed advisories, and open ones rated medium or above on key packages only" do
     tracker = RedmineStronger::DependencyAudit::Sources::DebianTracker.new(
       "openssl" => { "CVE-0" => { "releases" => { "bullseye" => {} } } },
       "libxml2" => { "CVE-1" => { "releases" => { "bullseye" => { "status" => "open", "urgency" => "medium" } } },
-                     "CVE-2" => { "releases" => { "bullseye" => { "status" => "open", "urgency" => "unimportant" } } } },
+                     "CVE-2" => { "releases" => { "bullseye" => { "status" => "open", "urgency" => "unimportant" } } },
+                     "CVE-5" => { "releases" => { "bullseye" => { "status" => "open", "urgency" => "not yet assigned" } } },
+                     "CVE-6" => { "releases" => { "bullseye" => { "status" => "open", "urgency" => "low" } } } },
       "libfoo" => { "CVE-3" => { "releases" => { "bullseye" => { "status" => "open", "urgency" => "high" } } },
                     "CVE-4" => { "releases" => { "bullseye" => { "status" => "resolved", "fixed_version" => "1.1", "urgency" => "low" } } } }
     )
