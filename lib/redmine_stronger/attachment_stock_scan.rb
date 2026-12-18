@@ -62,13 +62,16 @@ module RedmineStronger
     end
 
     # Sends a single summary notification to the administrators, whatever the number of findings
+    # Sent inline: with the default :async adapter, the rake process would exit before the email is sent
     def notify_administrators(report_path)
-      Mailer.deliver_security_notification(
-        User.active.where(admin: true).to_a,
-        User.anonymous,
-        message: :stronger_mail_body_stock_scan_infected,
-        value: "#{counts[:infected]} (#{report_path})"
-      )
+      Mailer.with_synched_deliveries do
+        Mailer.deliver_security_notification(
+          User.active.where(admin: true).to_a,
+          User.anonymous,
+          message: :stronger_mail_body_stock_scan_infected,
+          value: "#{counts[:infected]} (#{report_path})"
+        )
+      end
     end
 
     private

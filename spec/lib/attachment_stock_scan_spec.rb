@@ -76,7 +76,14 @@ describe RedmineStronger::AttachmentStockScan do
     ActionMailer::Base.deliveries.clear
 
     stock_scan.run
-    stock_scan.notify_administrators("/var/log/malware_scan.csv")
+    # An adapter that never runs the jobs by itself, like :async in a rake process that exits
+    adapter = ActionMailer::MailDeliveryJob.queue_adapter
+    ActionMailer::MailDeliveryJob.queue_adapter = ActiveJob::QueueAdapters::TestAdapter.new
+    begin
+      stock_scan.notify_administrators("/var/log/malware_scan.csv")
+    ensure
+      ActionMailer::MailDeliveryJob.queue_adapter = adapter
+    end
 
     expect(ActionMailer::Base.deliveries.map(&:to).flatten.uniq).to eq(User.active.where(admin: true).map(&:mail))
     mail = ActionMailer::Base.deliveries.last
